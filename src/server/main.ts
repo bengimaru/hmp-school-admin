@@ -74,7 +74,7 @@ async function sendState(player:Player):Promise<void> {
   }));
   const owner = isOwner(player);
   emitClient(player, "hmp-school-admin:state", {
-    ready:true, name:player.nickname, role, owner, canManageStaff: owner || role === "headmaster" || role === "deputy", temporaryAccess:temporaryAccess(player),
+    ready:true, name:player.nickname, role, owner, canManageStaff: owner || role === "headmaster" || role === "deputy" || temporaryAccess(player), temporaryAccess:temporaryAccess(player),
     online, houses:HOUSES, notice: owner ? "Owner controls enabled." : "Testing console access."
   });
 }
@@ -92,8 +92,12 @@ async function appoint(actor:Player,targetAccountId:number,role:SchoolRole|null)
   const actorRole = await roleOf(actorId);
   const targetRole = await roleOf(targetAccountId);
   if (!owner) {
-    if (actorRole === "headmaster") {
-      if (role === "headmaster" || targetRole === "headmaster") throw new Error("Only the server owner can change the Headmaster appointment.");
+    // Temporary /school access is the testing election mechanism: every tester
+    // may directly appoint an additional Headmaster without replacing others.
+    if (temporaryAccess(actor) && role === "headmaster") {
+      // Explicitly permitted for the temporary testing flow.
+    } else if (actorRole === "headmaster") {
+      if (role === "headmaster" || targetRole === "headmaster") throw new Error("Only temporary testers or the server owner can add Headmasters.");
     } else if (actorRole === "deputy") {
       if (role !== "professor" && !(role === null && targetRole === "professor")) throw new Error("Deputy Headmasters may only appoint or remove Professors.");
     } else {
@@ -101,10 +105,9 @@ async function appoint(actor:Player,targetAccountId:number,role:SchoolRole|null)
     }
   }
   if (role === "headmaster") {
-    await MySQL.transaction(async (tx:any) => {
-      await tx.query("DELETE FROM hmp_school_staff WHERE role = 'headmaster'");
-      await tx.query("INSERT INTO hmp_school_staff (account_id, role, appointed_by) VALUES (?, 'headmaster', ?) ON DUPLICATE KEY UPDATE role='headmaster', appointed_by=VALUES(appointed_by)", [targetAccountId,actorId]);
-    });
+    // Headmaster appointments are additive and unlimited. This supports
+    // concurrent leadership and emergency leave without displacing others.
+    await MySQL.query("INSERT INTO hmp_school_staff (account_id, role, appointed_by) VALUES (?, 'headmaster', ?) ON DUPLICATE KEY UPDATE role='headmaster', appointed_by=VALUES(appointed_by)", [targetAccountId,actorId]);
   } else if (role) {
     await MySQL.query("INSERT INTO hmp_school_staff (account_id, role, appointed_by) VALUES (?,?,?) ON DUPLICATE KEY UPDATE role=VALUES(role), appointed_by=VALUES(appointed_by)", [targetAccountId,role,actorId]);
   } else {
@@ -167,7 +170,8 @@ async function initialize():Promise<void> {
       details JSON NOT NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       KEY idx_hmp_school_audit_target (target_account_id,created_at)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`}
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`},
+    {version:3,name:"allow multiple headmasters",up:`ALTER TABLE hmp_school_staff DROP INDEX uq_hmp_school_single_headmaster, DROP COLUMN headmaster_slot`}
   ]);
   await refreshRoleCache();
   ready = true;
