@@ -29,6 +29,10 @@ function loadConfig(): void {
     console.warn("[hmp-school-admin] data/hmp-school-admin.json not found; using safe testing defaults. Owner actions remain disabled until ownerAccountIds is configured.");
   }
 }
+function emitClient(player: Player, event: string, payload: unknown): void {
+  // Match the Foundations hmp-ui convention for server-to-client event envelopes.
+  player.emit(event, JSON.stringify(payload));
+}
 function sessionOf(player: Player) { return Core.sessions.get(player); }
 function accountIdOf(player: Player): number | null { return sessionOf(player)?.account.id ?? null; }
 function isOwner(player: Player): boolean { const id = accountIdOf(player); return id !== null && config.ownerAccountIds.includes(id); }
@@ -69,7 +73,7 @@ async function sendState(player:Player):Promise<void> {
     role: roleLabelCache.get(s.account.id) ?? null
   }));
   const owner = isOwner(player);
-  player.emit("hmp-school-admin:state", {
+  emitClient(player, "hmp-school-admin:state", {
     ready:true, name:player.nickname, role, owner, canManageStaff: owner || role === "headmaster" || role === "deputy", temporaryAccess:temporaryAccess(player),
     online, houses:HOUSES, notice: owner ? "Owner controls enabled." : "Testing console access."
   });
@@ -135,12 +139,12 @@ async function handleRequest(player:Player,payload:unknown):Promise<void> {
       const role = data.role === "headmaster" || data.role === "deputy" || data.role === "professor" ? data.role : null;
       await appoint(player,target,role);
       await sendState(player);
-      player.emit("hmp-school-admin:notice",{kind:"success",message:role ? "Staff appointment saved." : "Staff appointment removed."});
+      emitClient(player, "hmp-school-admin:notice", {kind:"success",message:role ? "Staff appointment saved." : "Staff appointment removed."});
       return;
     }
     if (data.action === "close") { return; }
   } catch (error) {
-    player.emit("hmp-school-admin:notice",{kind:"error",message:error instanceof Error ? error.message : String(error)});
+    emitClient(player, "hmp-school-admin:notice", {kind:"error",message:error instanceof Error ? error.message : String(error)});
   }
 }
 async function initialize():Promise<void> {
@@ -178,14 +182,14 @@ Events.on("chatCommand",(player:Player,_message:string,command:string,args:strin
   if (sub === "access") {
     if (!config.testingAccessEnabled) { player.sendChat("School testing access is disabled."); return; }
     accessSessions.add(player.id);
-    player.emit("hmp-school-admin:open",{mode:"testing"});
+    emitClient(player, "hmp-school-admin:open", {mode:"testing"});
     return;
   }
   if (sub === "menu") {
     const accountId = accountIdOf(player);
     if (accountId === null) { player.sendChat("Your school account is not ready."); return; }
     roleOf(accountId).then(role => {
-      if (role === "headmaster" || role === "deputy") player.emit("hmp-school-admin:open",{mode:"staff"});
+      if (role === "headmaster" || role === "deputy") emitClient(player, "hmp-school-admin:open", {mode:"staff"});
       else player.sendChat("You are not authorised to open the school administration console.");
     }).catch(e => console.error("[hmp-school-admin] Menu check failed:",e));
   }
