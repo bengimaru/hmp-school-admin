@@ -70,7 +70,7 @@ async function sendState(player:Player):Promise<void> {
   }));
   const owner = isOwner(player);
   player.emit("hmp-school-admin:state", {
-    ready:true, name:player.nickname, role, owner, temporaryAccess:temporaryAccess(player),
+    ready:true, name:player.nickname, role, owner, canManageStaff: owner || role === "headmaster" || role === "deputy", temporaryAccess:temporaryAccess(player),
     online, houses:HOUSES, notice: owner ? "Owner controls enabled." : "Testing console access."
   });
 }
@@ -81,9 +81,21 @@ async function refreshRoleCache():Promise<void> {
   for (const row of rows) roleLabelCache.set(Number(row.account_id), row.role as SchoolRole);
 }
 async function appoint(actor:Player,targetAccountId:number,role:SchoolRole|null):Promise<void> {
-  if (!isOwner(actor)) throw new Error("Only the configured server owner can appoint school staff.");
   if (!Number.isSafeInteger(targetAccountId) || targetAccountId < 1) throw new Error("Invalid target account.");
   const actorId = accountIdOf(actor);
+  if (actorId === null) throw new Error("Your school account is not ready.");
+  const owner = isOwner(actor);
+  const actorRole = await roleOf(actorId);
+  const targetRole = await roleOf(targetAccountId);
+  if (!owner) {
+    if (actorRole === "headmaster") {
+      if (role === "headmaster" || targetRole === "headmaster") throw new Error("Only the server owner can change the Headmaster appointment.");
+    } else if (actorRole === "deputy") {
+      if (role !== "professor" && !(role === null && targetRole === "professor")) throw new Error("Deputy Headmasters may only appoint or remove Professors.");
+    } else {
+      throw new Error("You do not have permission to manage school staff.");
+    }
+  }
   if (role === "headmaster") {
     await MySQL.transaction(async (tx:any) => {
       await tx.query("DELETE FROM hmp_school_staff WHERE role = 'headmaster'");
