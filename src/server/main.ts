@@ -92,12 +92,13 @@ async function appoint(actor:Player,targetAccountId:number,role:SchoolRole|null)
   const actorRole = await roleOf(actorId);
   const targetRole = await roleOf(targetAccountId);
   if (!owner) {
-    // Temporary /school access is the testing election mechanism: every tester
-    // may directly appoint an additional Headmaster without replacing others.
-    if (temporaryAccess(actor) && role === "headmaster") {
-      // Explicitly permitted for the temporary testing flow.
+    // Temporary /school access users may appoint or remove any school role.
+    // Appointed staff follow the narrower Headmaster/Deputy/Professor hierarchy.
+    if (temporaryAccess(actor)) {
+      // Full appointment authority for the current testing access route.
     } else if (actorRole === "headmaster") {
-      if (role === "headmaster" || targetRole === "headmaster") throw new Error("Only temporary testers or the server owner can add Headmasters.");
+      if (role === "headmaster" || targetRole === "headmaster") throw new Error("Headmasters may appoint or remove Deputy Headmasters and Professors only.");
+      if (role !== "deputy" && role !== "professor" && !(role === null && (targetRole === "deputy" || targetRole === "professor"))) throw new Error("Headmasters may appoint or remove Deputy Headmasters and Professors only.");
     } else if (actorRole === "deputy") {
       if (role !== "professor" && !(role === null && targetRole === "professor")) throw new Error("Deputy Headmasters may only appoint or remove Professors.");
     } else {
