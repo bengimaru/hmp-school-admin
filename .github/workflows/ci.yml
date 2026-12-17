@@ -19,6 +19,8 @@ jobs:
         run: |
           cd build
           zip -qr ../hmp-school-admin.zip hmp-school-admin
+      - name: Verify install ZIP structure
+        run: node scripts/check-zip.mjs hmp-school-admin.zip
       - uses: actions/upload-artifact@v4
         with:
           name: hmp-school-admin-install
