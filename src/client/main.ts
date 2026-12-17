@@ -3,6 +3,7 @@ let viewId: number | null = null;
 function openConsole(): void {
   if (viewId === null) {
     viewId = Web.createView("fw://resources/hmp-school-admin/web/index.html",{visible:false,focus:false});
+    Web.on(viewId,"school:ready",() => Events.emitServer("hmp-school-admin:request",{action:"state"}));
     Web.on(viewId,"school:request",(payload:unknown) => Events.emitServer("hmp-school-admin:request",payload));
     Web.on(viewId,"school:close",() => {
       if (viewId !== null) { Web.hideView(viewId); Web.focusView(viewId,false); }
@@ -10,7 +11,6 @@ function openConsole(): void {
   }
   Web.showView(viewId);
   Web.focusView(viewId,true);
-  Events.emitServer("hmp-school-admin:request",{action:"state"});
 }
 Events.on("hmp-school-admin:open",(_payload:unknown) => openConsole());
 Events.on("hmp-school-admin:state",(payload:unknown) => {
