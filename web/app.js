@@ -1,7 +1,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   let state = null;
-  const send = (payload) => window.callEvent?.("school:request", payload);
+  const send = (payload) => window.callEvent?.("school:request", JSON.stringify(payload));
   const showNotice = (message,kind="success") => {
     const el=$("notice");el.textContent=message;el.className="notice"+(kind==="error"?" error":"");
     setTimeout(()=>el.classList.add("hidden"),4500);
@@ -34,5 +34,5 @@
     if(accountId&&state?.owner)send({action:"appoint",accountId,role});
   });
   $("close").addEventListener("click",()=>window.callEvent?.("school:close"));
-  send({action:"state"});
+  window.callEvent?.("school:ready", null);
 })();
