@@ -110,12 +110,24 @@ async function appoint(actor:Player,targetAccountId:number,role:SchoolRole|null)
   await refreshRoleCache();
   await syncAccountOnline(targetAccountId);
 }
+function decodeRequest(payload: unknown): Record<string, unknown> | null {
+  let value = payload;
+  // CEF window.callEvent forwards JSON text through Web.on/Events.emitServer.
+  // Accept both JSON text and an already-decoded object, but never trust malformed input.
+  if (typeof value === "string") {
+    if (value.length > 8192) return null;
+    try { value = JSON.parse(value) as unknown; } catch { return null; }
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+}
+
 async function handleRequest(player:Player,payload:unknown):Promise<void> {
-  if (!ready || !payload || typeof payload !== "object") return;
+  const data = decodeRequest(payload);
+  if (!ready || !data) return;
   const accountId = accountIdOf(player);
   const role = accountId === null ? null : await roleOf(accountId);
   if (!temporaryAccess(player) && role !== "headmaster" && role !== "deputy") return;
-  const data = payload as Record<string,unknown>;
   try {
     if (data.action === "state") { await sendState(player); return; }
     if (data.action === "appoint") {
