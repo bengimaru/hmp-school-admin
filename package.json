@@ -23,6 +23,20 @@
     ],
     "files": [
       "web/**"
+    ],
+    "resourceDependencies": [
+      {
+        "name": "hmp-mysql",
+        "version": "0.13.0"
+      },
+      {
+        "name": "hmp-core",
+        "version": "0.13.0"
+      },
+      {
+        "name": "hmp-houses",
+        "version": "0.13.0"
+      }
     ]
   }
 }
