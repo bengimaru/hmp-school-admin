@@ -20,8 +20,8 @@
     $("appoint").disabled=!data.canManageStaff||!target.value;
     $("owner-tag").textContent=data.owner?"SERVER OWNER":data.role==="headmaster"?"HEADMASTER":data.role==="deputy"?"DEPUTY HEADMASTER":"NO STAFF ACCESS";
     const roleSelect=$("role");
-    const allowedRoles=data.owner?["headmaster","deputy","professor","remove"]:data.role==="headmaster"?["deputy","professor","remove"]:data.role==="deputy"?["professor","remove"]:[];
-    const labels={headmaster:"Headmaster",deputy:"Deputy Headmaster",professor:"Professor",remove:"Remove appointment"};
+    const allowedRoles=data.owner?["headmaster","deputy","professor","remove"]:data.temporaryAccess?["headmaster"]:data.role==="headmaster"?["deputy","professor","remove"]:data.role==="deputy"?["professor","remove"]:[];
+    const labels={headmaster:"Appoint an additional Headmaster",deputy:"Deputy Headmaster",professor:"Professor",remove:"Remove appointment"};
     roleSelect.innerHTML=allowedRoles.map(r=>`<option value="${r}">${labels[r]}</option>`).join("");
   }
   function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
