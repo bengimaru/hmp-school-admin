@@ -100,6 +100,9 @@ async function appoint(actor:Player,targetAccountId:number,role:SchoolRole|null)
 }
 async function handleRequest(player:Player,payload:unknown):Promise<void> {
   if (!ready || !payload || typeof payload !== "object") return;
+  const accountId = accountIdOf(player);
+  const role = accountId === null ? null : await roleOf(accountId);
+  if (!temporaryAccess(player) && role !== "headmaster" && role !== "deputy") return;
   const data = payload as Record<string,unknown>;
   try {
     if (data.action === "state") { await sendState(player); return; }
