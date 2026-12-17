@@ -15,11 +15,17 @@ function openConsole(): void {
   if (viewReady) Events.emitServer("hmp-school-admin:request",{action:"state"});
 }
 Events.on("hmp-school-admin:open",(_payload:unknown) => openConsole());
+function decodePayload(payload: unknown): unknown {
+  if (typeof payload !== "string") return payload;
+  try { return JSON.parse(payload) as unknown; } catch { return null; }
+}
 Events.on("hmp-school-admin:state",(payload:unknown) => {
-  if (viewId !== null) Web.emit(viewId,"school:state",payload);
+  const data = decodePayload(payload);
+  if (viewId !== null && data && typeof data === "object") Web.emit(viewId,"school:state",data);
 });
 Events.on("hmp-school-admin:notice",(payload:unknown) => {
-  if (viewId !== null) Web.emit(viewId,"school:notice",payload);
+  const data = decodePayload(payload);
+  if (viewId !== null && data && typeof data === "object") Web.emit(viewId,"school:notice",data);
 });
 Events.on("resourceStop",(name?:string) => {
   if ((!name || name === RESOURCE) && viewId !== null) { Web.destroyView(viewId); viewId = null; viewReady = false; }
