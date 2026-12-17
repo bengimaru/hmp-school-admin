@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 type SchoolRole = "headmaster" | "deputy" | "professor";
 type SchoolConfig = { ownerAccountIds: number[]; testingAccessEnabled: boolean };
 type CoreApi = {
-  sessions: { get(player: unknown): { account: { id: number }; character: { id: number } | null } | null; all(): Array<{ player: any; account: { id: number }; character: { id: number } | null }> };
+  sessions: { get(player: unknown): { playerId: number; account: { id: number }; character: { id: number } | null } | null; all(): Array<{ playerId:number; player: any; account: { id: number }; character: { id: number } | null }> };
 };
 type HousesApi = { commonRooms: { clear(target: any): Promise<number>; grant(target: any, house: HouseId): Promise<boolean> } };
 type MySqlApi = { ready(): Promise<boolean>; migrate(name: string, migrations: Array<{version:number;name:string;up:string|string[]}>): Promise<unknown>; query(sql:string, values?:unknown[]): Promise<any[]>; transaction<T>(work:(tx:{query(sql:string,values?:unknown[]):Promise<any>})=>Promise<T>):Promise<T> };
