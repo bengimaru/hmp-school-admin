@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Hogwarts School Administration</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="crest">H</div><div><strong>HOGWARTS</strong><small>SCHOOL ADMINISTRATION</small></div></div>
+      <div class="nav-label">WORKSPACE</div>
+      <button class="nav active" data-tab="overview"><span>◈</span> Overview</button>
+      <button class="nav" data-tab="staff"><span>♙</span> Staff management</button>
+      <button class="nav" data-tab="houses"><span>⌂</span> House access</button>
+      <div class="sidebar-foot"><span class="status-dot"></span> SERVER CONNECTION <b>ONLINE</b></div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><div><div class="eyebrow">HOGWARTS / ADMINISTRATION</div><h1 id="page-title">School overview</h1></div><div class="top-actions"><span id="identity">Connecting…</span><button id="close" class="close">×</button></div></header>
+      <section class="welcome"><div><div class="eyebrow">SCHOOL MANAGEMENT CONSOLE</div><h2>Welcome back, <span id="welcome-name">Administrator</span>.</h2><p>Manage school leadership, staff appointments and access to the four House common rooms.</p></div><div class="welcome-mark">✦</div></section>
+      <section id="notice" class="notice hidden"></section>
+      <section id="overview" class="panel">
+        <div class="section-head"><div><h3>Administration at a glance</h3><p>Live information from the server.</p></div><span class="live"><i></i> LIVE</span></div>
+        <div class="stats"><article class="stat"><small>ONLINE PLAYERS</small><strong id="online-count">—</strong><span>Connected sessions</span></article><article class="stat"><small>APPOINTED STAFF</small><strong id="staff-count">—</strong><span>School appointments</span></article><article class="stat"><small>HOUSE ROOMS</small><strong>04</strong><span>All Houses supported</span></article></div>
+        <div class="section-head lower"><div><h3>Online personnel</h3><p>Players currently connected to NiskalaRP.</p></div></div>
+        <div class="table-wrap"><table><thead><tr><th>PLAYER</th><th>ACCOUNT</th><th>SCHOOL POSITION</th><th>STATUS</th></tr></thead><tbody id="online-list"><tr><td colspan="4" class="empty">Waiting for server data…</td></tr></tbody></table></div>
+      </section>
+      <section id="staff" class="panel hidden">
+        <div class="section-head"><div><h3>Staff appointments</h3><p>Only the configured server owner can change appointments.</p></div><span class="owner-tag" id="owner-tag">OWNER ONLY</span></div>
+        <div class="appointment-grid">
+          <article class="appointment"><div class="role-icon gold">✦</div><div><small>01 / LEADERSHIP</small><h4>Headmaster</h4><p>Full school administration authority.</p></div></article>
+          <article class="appointment"><div class="role-icon blue">◇</div><div><small>02 / DEPUTY LEADERSHIP</small><h4>Deputy Headmaster</h4><p>Restricted administration authority.</p></div></article>
+          <article class="appointment"><div class="role-icon violet">✧</div><div><small>03 / TEACHING STAFF</small><h4>Professor</h4><p>Access to every House common room.</p></div></article>
+        </div>
+        <div class="form-row"><label for="target">ONLINE PLAYER</label><select id="target"><option value="">Select a connected player…</option></select><label for="role">APPOINTMENT</label><select id="role"><option value="headmaster">Headmaster</option><option value="deputy">Deputy Headmaster</option><option value="professor">Professor</option></select><button id="appoint" class="primary" disabled>Save appointment</button></div>
+        <p class="hint">Appointments are saved on the server and remain in place when a staff member disconnects.</p>
+      </section>
+      <section id="houses" class="panel hidden">
+        <div class="section-head"><div><h3>House common rooms</h3><p>School staff receive access to every House room.</p></div></div>
+        <div class="house-grid"><article class="house gryff"><span>♜</span><h4>Gryffindor</h4><small>COURAGE · DETERMINATION</small></article><article class="house huff"><span>✺</span><h4>Hufflepuff</h4><small>PATIENCE · LOYALTY</small></article><article class="house raven"><span>✧</span><h4>Ravenclaw</h4><small>WIT · WISDOM</small></article><article class="house sly"><span>蛇</span><h4>Slytherin</h4><small>AMBITION · CUNNING</small></article></div>
+        <p class="hint">House access is granted per active character through the Foundations hmp-houses API. It is not just a UI permission.</p>
+      </section>
+      <footer>HMP SCHOOL ADMIN <span>VERSION 0.1.0 · DEVELOPMENT BUILD</span></footer>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

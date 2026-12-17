@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "ES2022"
+    ],
+    "module": "node16",
+    "moduleResolution": "node16",
+    "types": [
+      "node",
+      "@hogwartsmp/types/server"
+    ],
+    "strict": true,
+    "noEmitOnError": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "rootDir": "src/server",
+    "outDir": "dist/server"
+  },
+  "include": [
+    "src/server/**/*.ts"
+  ]
+}

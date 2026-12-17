@@ -2,12 +2,23 @@
 
 A standalone Hogwarts School Administration Console for ArcaneMP / NiskalaRP.
 
-## Project status
+## Development status
 
-Early development. The agreed Version 1 scope is documented in [docs/PROJECT_SCOPE.md](docs/PROJECT_SCOPE.md).
-The previous hmp-school repository is reference material only. This repository is a clean implementation.
+First implementation milestone: resource manifest, bundled admin UI, client Web-view bridge, persistent staff-role storage, owner-gated appointment handler, and per-character House-room synchronization are being established.
 
-## Installation target
+The previous `hmp-school` repository is reference material only. This is a clean implementation.
 
-The release will be delivered as one complete, ready-to-install resource ZIP with precompiled server output and bundled UI/client files. Installing it on the game server must not require Node.js, npm, dependency installation, or a manual build.
-Do not treat the project as production-ready until automated checks and an in-game smoke test have passed.
+## Build
+
+Requires Node.js 22+ for development:
+
+```sh
+npm ci
+npm run verify
+```
+
+The build produces `build/hmp-school-admin` and CI creates `hmp-school-admin.zip`. The game server does not run npm or build commands.
+
+## Install
+
+See [INSTALL.md](INSTALL.md). Do not treat the project as production-ready until CI passes and an in-game smoke test verifies the UI, owner appointments and all-House access.

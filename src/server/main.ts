@@ -1,0 +1,174 @@
+import { readFileSync } from "node:fs";
+
+type SchoolRole = "headmaster" | "deputy" | "professor";
+type SchoolConfig = { ownerAccountIds: number[]; testingAccessEnabled: boolean };
+type CoreApi = {
+  sessions: { get(player: unknown): { account: { id: number }; character: { id: number } | null } | null; all(): Array<{ player: any; account: { id: number }; character: { id: number } | null }> };
+};
+type HousesApi = { commonRooms: { clear(target: any): Promise<number>; grant(target: any, house: HouseId): Promise<boolean> } };
+type MySqlApi = { ready(): Promise<boolean>; migrate(name: string, migrations: Array<{version:number;name:string;up:string}>): Promise<void>; query(sql:string, values?:unknown[]): Promise<any[]>; execute?(sql:string, values?:unknown[]): Promise<any> };
+type HouseId = "gryffindor" | "hufflepuff" | "ravenclaw" | "slytherin";
+type Player = { id:number; nickname:string; sendChat(message:string):void; emit(event:string,payload:unknown):void };
+const RESOURCE = "hmp-school-admin";
+const HOUSES: HouseId[] = ["gryffindor","hufflepuff","ravenclaw","slytherin"];
+const Core = Imports.get("hmp-core") as CoreApi;
+const Houses = Imports.get("hmp-houses") as HousesApi;
+const MySQL = Imports.get("hmp-mysql") as MySqlApi;
+const accessSessions = new Set<number>();
+let config: SchoolConfig = { ownerAccountIds: [], testingAccessEnabled: true };
+let ready = false;
+
+function loadConfig(): void {
+  try {
+    const parsed = JSON.parse(readFileSync("data/hmp-school-admin.json", "utf8")) as Partial<SchoolConfig>;
+    config = {
+      ownerAccountIds: Array.isArray(parsed.ownerAccountIds) ? parsed.ownerAccountIds.filter((n): n is number => Number.isSafeInteger(n) && n > 0) : [],
+      testingAccessEnabled: parsed.testingAccessEnabled !== false
+    };
+  } catch {
+    console.warn("[hmp-school-admin] data/hmp-school-admin.json not found; using safe testing defaults. Owner actions remain disabled until ownerAccountIds is configured.");
+  }
+}
+function sessionOf(player: Player) { return Core.sessions.get(player); }
+function accountIdOf(player: Player): number | null { return sessionOf(player)?.account.id ?? null; }
+function isOwner(player: Player): boolean { const id = accountIdOf(player); return id !== null && config.ownerAccountIds.includes(id); }
+function temporaryAccess(player: Player): boolean { return accessSessions.has(player.id); }
+async function roleOf(accountId: number): Promise<SchoolRole | null> {
+  const rows = await MySQL.query("SELECT role FROM hmp_school_staff WHERE account_id = ? LIMIT 1", [accountId]);
+  const role = rows[0]?.role;
+  return role === "headmaster" || role === "deputy" || role === "professor" ? role : null;
+}
+async function writeAudit(actorId:number|null,targetId:number,action:string,details:unknown):Promise<void> {
+  await MySQL.query("INSERT INTO hmp_school_audit (actor_account_id,target_account_id,action,details) VALUES (?,?,?,?)",
+    [actorId,targetId,action,JSON.stringify(details ?? {})]);
+}
+async function syncHouseAccess(player: Player): Promise<void> {
+  const session = sessionOf(player);
+  if (!session?.character) return;
+  const role = await roleOf(session.account.id);
+  await Houses.commonRooms.clear(player);
+  if (role === "headmaster" || role === "deputy" || role === "professor") {
+    for (const house of HOUSES) await Houses.commonRooms.grant(player, house);
+  }
+}
+async function syncAccountOnline(accountId:number):Promise<void> {
+  for (const session of Core.sessions.all()) {
+    if (session.account.id === accountId && session.character) {
+      await syncHouseAccess(session.player as Player);
+    }
+  }
+}
+async function sendState(player:Player):Promise<void> {
+  const accountId = accountIdOf(player);
+  if (accountId === null) return;
+  const role = await roleOf(accountId);
+  const online = Core.sessions.all().map(s => ({
+    playerId:s.playerId,
+    accountId:s.account.id,
+    name:s.player.nickname ?? "Unknown",
+    role: roleLabelCache.get(s.account.id) ?? null
+  }));
+  const owner = isOwner(player);
+  player.emit("hmp-school-admin:state", {
+    ready:true, name:player.nickname, role, owner, temporaryAccess:temporaryAccess(player),
+    online, houses:HOUSES, notice: owner ? "Owner controls enabled." : "Testing console access."
+  });
+}
+const roleLabelCache = new Map<number, SchoolRole>();
+async function refreshRoleCache():Promise<void> {
+  const rows = await MySQL.query("SELECT account_id, role FROM hmp_school_staff");
+  roleLabelCache.clear();
+  for (const row of rows) roleLabelCache.set(Number(row.account_id), row.role as SchoolRole);
+}
+async function appoint(actor:Player,targetAccountId:number,role:SchoolRole|null):Promise<void> {
+  if (!isOwner(actor)) throw new Error("Only the configured server owner can appoint school staff.");
+  if (!Number.isSafeInteger(targetAccountId) || targetAccountId < 1) throw new Error("Invalid target account.");
+  const actorId = accountIdOf(actor);
+  if (role === "headmaster") {
+    await MySQL.transaction(async (tx:any) => {
+      await tx.query("DELETE FROM hmp_school_staff WHERE role = 'headmaster'");
+      await tx.query("INSERT INTO hmp_school_staff (account_id, role, appointed_by) VALUES (?, 'headmaster', ?) ON DUPLICATE KEY UPDATE role='headmaster', appointed_by=VALUES(appointed_by)", [targetAccountId,actorId]);
+    });
+  } else if (role) {
+    await MySQL.query("INSERT INTO hmp_school_staff (account_id, role, appointed_by) VALUES (?,?,?) ON DUPLICATE KEY UPDATE role=VALUES(role), appointed_by=VALUES(appointed_by)", [targetAccountId,role,actorId]);
+  } else {
+    await MySQL.query("DELETE FROM hmp_school_staff WHERE account_id = ?", [targetAccountId]);
+  }
+  await writeAudit(actorId,targetAccountId,role ? "staff.appointed" : "staff.removed",{role});
+  await refreshRoleCache();
+  await syncAccountOnline(targetAccountId);
+}
+async function handleRequest(player:Player,payload:unknown):Promise<void> {
+  if (!ready || !payload || typeof payload !== "object") return;
+  const data = payload as Record<string,unknown>;
+  try {
+    if (data.action === "state") { await sendState(player); return; }
+    if (data.action === "appoint") {
+      const target = Number(data.accountId);
+      const role = data.role === "headmaster" || data.role === "deputy" || data.role === "professor" ? data.role : null;
+      await appoint(player,target,role);
+      await sendState(player);
+      player.emit("hmp-school-admin:notice",{kind:"success",message:role ? "Staff appointment saved." : "Staff appointment removed."});
+      return;
+    }
+    if (data.action === "close") { return; }
+  } catch (error) {
+    player.emit("hmp-school-admin:notice",{kind:"error",message:error instanceof Error ? error.message : String(error)});
+  }
+}
+async function initialize():Promise<void> {
+  loadConfig();
+  if (!(await MySQL.ready())) throw new Error("hmp-mysql is not ready; school administration will not start.");
+  await MySQL.migrate(RESOURCE,[
+    {version:1,name:"create school staff and audit tables",up:`CREATE TABLE IF NOT EXISTS hmp_school_staff (
+      account_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+      role ENUM('headmaster','deputy','professor') NOT NULL,
+      appointed_by BIGINT UNSIGNED NULL,
+      appointed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_hmp_school_headmaster (role)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    CREATE TABLE IF NOT EXISTS hmp_school_audit (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      actor_account_id BIGINT UNSIGNED NULL,
+      target_account_id BIGINT UNSIGNED NOT NULL,
+      action VARCHAR(64) NOT NULL,
+      details JSON NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_hmp_school_audit_target (target_account_id,created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`}
+  ]);
+  await refreshRoleCache();
+  ready = true;
+  for (const session of Core.sessions.all()) if (session.character) await syncHouseAccess(session.player as Player);
+  console.log("[hmp-school-admin] Administration service ready.");
+}
+Events.on("resourceStart",(name?:string) => { if (!name || name === RESOURCE) initialize().catch(e => console.error("[hmp-school-admin] Startup failed:",e)); });
+Events.on("resourceStop",(name?:string) => { if (!name || name === RESOURCE) { ready = false; accessSessions.clear(); } });
+Events.on("chatCommand",(player:Player,_message:string,command:string,args:string[]) => {
+  if (command !== "school") return;
+  const sub = (args[0] ?? "").toLowerCase();
+  if (sub === "access") {
+    if (!config.testingAccessEnabled) { player.sendChat("School testing access is disabled."); return; }
+    accessSessions.add(player.id);
+    player.emit("hmp-school-admin:open",{mode:"testing"});
+    return;
+  }
+  if (sub === "menu") {
+    const accountId = accountIdOf(player);
+    if (accountId === null) { player.sendChat("Your school account is not ready."); return; }
+    roleOf(accountId).then(role => {
+      if (role === "headmaster" || role === "deputy") player.emit("hmp-school-admin:open",{mode:"staff"});
+      else player.sendChat("You are not authorised to open the school administration console.");
+    }).catch(e => console.error("[hmp-school-admin] Menu check failed:",e));
+  }
+});
+Events.onClient("hmp-school-admin:request",(player:Player,payload:unknown) => handleRequest(player,payload));
+Events.on("hmp:character:loaded",(payload:unknown) => {
+  const value = payload as {session?:{player?:Player}};
+  if (value?.session?.player) syncHouseAccess(value.session.player).catch(e => console.error("[hmp-school-admin] House access sync failed:",e));
+});
+Events.on("hmp:character:unloading",(payload:unknown) => {
+  const value = payload as {session?:{player?:Player}};
+  if (value?.session?.player) Houses.commonRooms.clear(value.session.player).catch(e => console.error("[hmp-school-admin] House access cleanup failed:",e));
+});
+Events.on("playerDisconnect",(player:Player) => { accessSessions.delete(player.id); });
