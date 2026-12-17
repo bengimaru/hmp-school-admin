@@ -6,7 +6,7 @@ type CoreApi = {
   sessions: { get(player: unknown): { account: { id: number }; character: { id: number } | null } | null; all(): Array<{ player: any; account: { id: number }; character: { id: number } | null }> };
 };
 type HousesApi = { commonRooms: { clear(target: any): Promise<number>; grant(target: any, house: HouseId): Promise<boolean> } };
-type MySqlApi = { ready(): Promise<boolean>; migrate(name: string, migrations: Array<{version:number;name:string;up:string}>): Promise<void>; query(sql:string, values?:unknown[]): Promise<any[]>; execute?(sql:string, values?:unknown[]): Promise<any> };
+type MySqlApi = { ready(): Promise<boolean>; migrate(name: string, migrations: Array<{version:number;name:string;up:string|string[]}>): Promise<unknown>; query(sql:string, values?:unknown[]): Promise<any[]>; transaction<T>(work:(tx:{query(sql:string,values?:unknown[]):Promise<any>})=>Promise<T>):Promise<T> };
 type HouseId = "gryffindor" | "hufflepuff" | "ravenclaw" | "slytherin";
 type Player = { id:number; nickname:string; sendChat(message:string):void; emit(event:string,payload:unknown):void };
 const RESOURCE = "hmp-school-admin";
@@ -120,14 +120,15 @@ async function initialize():Promise<void> {
   loadConfig();
   if (!(await MySQL.ready())) throw new Error("hmp-mysql is not ready; school administration will not start.");
   await MySQL.migrate(RESOURCE,[
-    {version:1,name:"create school staff and audit tables",up:`CREATE TABLE IF NOT EXISTS hmp_school_staff (
+    {version:1,name:"create school staff table",up:`CREATE TABLE IF NOT EXISTS hmp_school_staff (
       account_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
       role ENUM('headmaster','deputy','professor') NOT NULL,
+      headmaster_slot TINYINT GENERATED ALWAYS AS (CASE WHEN role = 'headmaster' THEN 1 ELSE NULL END) STORED,
       appointed_by BIGINT UNSIGNED NULL,
       appointed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      UNIQUE KEY uq_hmp_school_headmaster (role)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    CREATE TABLE IF NOT EXISTS hmp_school_audit (
+      UNIQUE KEY uq_hmp_school_single_headmaster (headmaster_slot)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`},
+    {version:2,name:"create school audit table",up:`CREATE TABLE IF NOT EXISTS hmp_school_audit (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       actor_account_id BIGINT UNSIGNED NULL,
       target_account_id BIGINT UNSIGNED NOT NULL,
