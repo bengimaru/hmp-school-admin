@@ -181,13 +181,20 @@ async function initialize():Promise<void> {
 }
 Events.on("resourceStart",(name?:string) => { if (!name || name === RESOURCE) initialize().catch(e => console.error("[hmp-school-admin] Startup failed:",e)); });
 Events.on("resourceStop",(name?:string) => { if (!name || name === RESOURCE) { ready = false; accessSessions.clear(); } });
-Events.on("chatCommand",(player:Player,_message:string,command:string,args:string[]) => {
-  if (command !== "school") return;
-  const sub = (args[0] ?? "").toLowerCase();
+Events.on("chatCommand",(player:Player,message:unknown,rawCommand:unknown,rawArgs:unknown) => {
+  // Accept the host's parsed command/args and the full message as a fallback.
+  // Some command dispatchers pass "school access" as the command with no args.
+  const raw = String(rawCommand ?? "").trim().toLowerCase().replace(/^\\/+/, "");
+  const words = raw.split(/\\s+/).filter(Boolean);
+  const invoked = words[0] ?? String(message ?? "").trim().toLowerCase().replace(/^\\/+/, "").split(/\\s+/)[0];
+  if (invoked !== "school") return;
+  const args = Array.isArray(rawArgs) ? rawArgs.map(String) : [];
+  const sub = (args[0] ?? words[1] ?? String(message ?? "").trim().toLowerCase().replace(/^\\/+/, "").split(/\\s+/)[1] ?? "").toLowerCase();
   if (sub === "access") {
     if (!config.testingAccessEnabled) { player.sendChat("School testing access is disabled."); return; }
     accessSessions.add(player.id);
     emitClient(player, "hmp-school-admin:open", {mode:"testing"});
+    console.log(`[hmp-school-admin] Temporary console access opened for player ${player.id}.`);
     return;
   }
   if (sub === "menu") {
@@ -196,7 +203,7 @@ Events.on("chatCommand",(player:Player,_message:string,command:string,args:strin
     roleOf(accountId).then(role => {
       if (role === "headmaster" || role === "deputy") emitClient(player, "hmp-school-admin:open", {mode:"staff"});
       else player.sendChat("You are not authorised to open the school administration console.");
-    }).catch(e => console.error("[hmp-school-admin] Menu check failed:",e));
+    }).catch(e => { console.error("[hmp-school-admin] Menu check failed:",e); player.sendChat("Unable to check school permissions. Please check server console."); });
   }
 });
 Events.onClient("hmp-school-admin:request",(player:Player,payload:unknown) => handleRequest(player,payload));
