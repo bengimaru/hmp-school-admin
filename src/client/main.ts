@@ -7,7 +7,13 @@ function openConsole(): void {
     Web.on(viewId,"school:ready",() => { viewReady = true; Events.emitServer("hmp-school-admin:request",{action:"state"}); });
     Web.on(viewId,"school:request",(payload:unknown) => Events.emitServer("hmp-school-admin:request",payload));
     Web.on(viewId,"school:close",() => {
-      if (viewId !== null) { Web.hideView(viewId); Web.focusView(viewId,false); }
+      if (viewId !== null) {
+        Web.focusView(viewId,false);
+        Web.hideView(viewId);
+        Web.destroyView(viewId);
+        viewId = null;
+        viewReady = false;
+      }
     });
   }
   Web.showView(viewId);
