@@ -69,6 +69,7 @@ async function sendState(player:Player):Promise<void> {
   const online = Core.sessions.all().map(s => ({
     playerId:s.playerId,
     accountId:s.account.id,
+    characterId:s.character?.id ?? null,
     name:s.player.nickname ?? "Unknown",
     role: roleLabelCache.get(s.account.id) ?? null
   }));
@@ -100,7 +101,9 @@ async function appoint(actor:Player,targetAccountId:number,role:SchoolRole|null)
       if (role === "headmaster" || targetRole === "headmaster") throw new Error("Headmasters may appoint or remove Deputy Headmasters and Professors only.");
       if (role !== "deputy" && role !== "professor" && !(role === null && (targetRole === "deputy" || targetRole === "professor"))) throw new Error("Headmasters may appoint or remove Deputy Headmasters and Professors only.");
     } else if (actorRole === "deputy") {
-      if (role !== "professor" && !(role === null && targetRole === "professor")) throw new Error("Deputy Headmasters may only appoint or remove Professors.");
+      // Deputy may appoint an additional Headmaster for emergency coverage,
+      // or appoint/remove Professors. Existing Headmasters are never removed by a Deputy.
+      if (role !== "headmaster" && role !== "professor" && !(role === null && targetRole === "professor")) throw new Error("Deputy Headmasters may appoint Headmasters or Professors, and may only remove Professors.");
     } else {
       throw new Error("You do not have permission to manage school staff.");
     }
@@ -182,14 +185,17 @@ async function initialize():Promise<void> {
 Events.on("resourceStart",(name?:string) => { if (!name || name === RESOURCE) initialize().catch(e => console.error("[hmp-school-admin] Startup failed:",e)); });
 Events.on("resourceStop",(name?:string) => { if (!name || name === RESOURCE) { ready = false; accessSessions.clear(); } });
 Events.on("chatCommand",(player:Player,message:unknown,rawCommand:unknown,rawArgs:unknown) => {
-  // Accept the host's parsed command/args and the full message as a fallback.
-  // Some command dispatchers pass "school access" as the command with no args.
-  const raw = String(rawCommand ?? "").trim().toLowerCase().replace(/^\/+/, "");
-  const words = raw.split(/\s+/).filter(Boolean);
-  const invoked = words[0] ?? String(message ?? "").trim().toLowerCase().replace(/^\/+/, "").split(/\s+/)[0];
-  if (invoked !== "school") return;
-  const args = Array.isArray(rawArgs) ? rawArgs.map(String) : [];
-  const sub = (args[0] ?? words[1] ?? String(message ?? "").trim().toLowerCase().replace(/^\/+/, "").split(/\s+/)[1] ?? "").toLowerCase();
+  // Foundations versions may expose the raw message and parsed command differently.
+  // Inspect both values so "/school access" works whether command is "school"
+  // or contains the complete command text.
+  const normalize = (value:unknown) => String(value ?? "").trim().toLowerCase().replace(/^\/+/, "").split(/\s+/).filter(Boolean);
+  const messageWords = normalize(message);
+  const commandWords = normalize(rawCommand);
+  const args = Array.isArray(rawArgs) ? rawArgs.map(String).map(v=>v.trim().toLowerCase()).filter(Boolean) : [];
+  const all = [messageWords,commandWords];
+  const isSchool = all.some(words=>words[0] === "school") || (commandWords[0] === "access" && messageWords[0] === "school");
+  if (!isSchool) return;
+  const sub = (args[0] ?? (messageWords[0] === "school" ? messageWords[1] : undefined) ?? (commandWords[0] === "school" ? commandWords[1] : undefined) ?? (commandWords[0] === "access" ? commandWords[0] : undefined) ?? "").toLowerCase();
   if (sub === "access") {
     if (!config.testingAccessEnabled) { player.sendChat("School testing access is disabled."); return; }
     accessSessions.add(player.id);
