@@ -35,7 +35,9 @@
   $("target").addEventListener("change",()=>{$("appoint").disabled=!state?.canManageStaff||!$("target").value;});
   $("appoint").addEventListener("click",()=>{
     const accountId=$("target").value,role=$("role").value;
-    if(accountId&&state?.canManageStaff)send({action:"appoint",accountId,role:role==="remove"?null:role});
+    if(!accountId||!state?.canManageStaff||!role)return;
+    $("appoint").disabled=true;
+    send({action:"appoint",accountId,role:role==="remove"?null:role});
   });
   $("close").addEventListener("click",()=>window.callEvent?.("school:close"));
   window.callEvent?.("school:ready", null);
