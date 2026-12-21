@@ -184,12 +184,12 @@ Events.on("resourceStop",(name?:string) => { if (!name || name === RESOURCE) { r
 Events.on("chatCommand",(player:Player,message:unknown,rawCommand:unknown,rawArgs:unknown) => {
   // Accept the host's parsed command/args and the full message as a fallback.
   // Some command dispatchers pass "school access" as the command with no args.
-  const raw = String(rawCommand ?? "").trim().toLowerCase().replace(/^\\/+/, "");
-  const words = raw.split(/\\s+/).filter(Boolean);
-  const invoked = words[0] ?? String(message ?? "").trim().toLowerCase().replace(/^\\/+/, "").split(/\\s+/)[0];
+  const raw = String(rawCommand ?? "").trim().toLowerCase().replace(/^\/+/, "");
+  const words = raw.split(/\s+/).filter(Boolean);
+  const invoked = words[0] ?? String(message ?? "").trim().toLowerCase().replace(/^\/+/, "").split(/\s+/)[0];
   if (invoked !== "school") return;
   const args = Array.isArray(rawArgs) ? rawArgs.map(String) : [];
-  const sub = (args[0] ?? words[1] ?? String(message ?? "").trim().toLowerCase().replace(/^\\/+/, "").split(/\\s+/)[1] ?? "").toLowerCase();
+  const sub = (args[0] ?? words[1] ?? String(message ?? "").trim().toLowerCase().replace(/^\/+/, "").split(/\s+/)[1] ?? "").toLowerCase();
   if (sub === "access") {
     if (!config.testingAccessEnabled) { player.sendChat("School testing access is disabled."); return; }
     accessSessions.add(player.id);
